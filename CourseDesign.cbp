@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<CodeBlocks_project_file>
+	<FileVersion major="1" minor="6" />
+	<Project>
+		<Option title="CourseDesign" />
+		<Option pch_mode="2" />
+		<Option compiler="gcc" />
+		<Option default_target="Release" />
+		<Build>
+			<Target title="Debug">
+				<Option output="bin/courier" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Debug/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-g" />
+					<Add option="-O0" />
+				</Compiler>
+			</Target>
+			<Target title="Release">
+				<Option output="bin/courier" prefix_auto="1" extension_auto="1" />
+				<Option object_output="obj/Release/" />
+				<Option type="1" />
+				<Option compiler="gcc" />
+				<Compiler>
+					<Add option="-O2" />
+				</Compiler>
+				<Linker>
+					<Add option="-s" />
+				</Linker>
+			</Target>
+		</Build>
+		<Compiler>
+			<Add option="-std=c99" />
+			<Add option="-Wall" />
+			<Add option="-Wextra" />
+			<Add option="-Wno-unused-parameter" />
+			<Add option="-Isrc" />
+		</Compiler>
+		<Unit filename="src/common.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="src/common.h" />
+		<Unit filename="src/graph.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="src/graph.h" />
+		<Unit filename="src/main.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="src/package.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="src/package.h" />
+		<Unit filename="src/shelf.c">
+			<Option compilerVar="CC" />
+		</Unit>
+		<Unit filename="src/shelf.h" />
+		<Extensions>
+			<code_completion />
+			<envvars />
+			<debugger />
+		</Extensions>
+	</Project>
+</CodeBlocks_project_file>

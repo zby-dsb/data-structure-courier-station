@@ -1,0 +1,4 @@
+# 道路异常数据 4：楼名超长（>31 字节，GRAPH_NAME_LEN-1）
+# 预期：第一行 [跳过]（字段过长），第二行正常载入
+驿站1 AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA 100
+驿站1 学1楼 120
