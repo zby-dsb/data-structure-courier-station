@@ -9,3 +9,5 @@ output/*
 ~$*
 .workbuddy/
 codeblocks/
+*.depend
+*.layout

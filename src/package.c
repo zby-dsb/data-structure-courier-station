@@ -173,15 +173,12 @@ static int id_hash_grow(IdHash *h)
 {
     int i, newCount = h->bucketCount;
     IdNode **newBuckets;
-
     for (i = 0; i < kPrimeCount; i++) {
         if (kPrimes[i] > h->bucketCount) { newCount = kPrimes[i]; break; }
     }
     if (newCount == h->bucketCount) return 1;   /* 已到最大，接受更长链 */
-
     newBuckets = (IdNode **)calloc((size_t)newCount, sizeof(IdNode *));
     if (!newBuckets) return 0;
-
     for (i = 0; i < h->bucketCount; i++) {
         IdNode *p = h->buckets[i];
         while (p) {
@@ -284,7 +281,6 @@ int code_hash_remove_pkg(IdHash *h, Package *p)
 {
     unsigned int b;
     IdNode *n, *prev = NULL;
-
     if (!h->buckets || !p || p->pickCode[0] == '\0') return 0;
     b = id_hash_func(p->pickCode, h->bucketCount);
     for (n = h->buckets[b]; n; prev = n, n = n->next) {
@@ -354,7 +350,6 @@ void op_queue_print(const OpQueue *q, const char *title, int inboundOnly)
 {
     int i, shown = 0;
     int wSeq = 7, wKind = 9, wId = 15, wSlot = 13, wNote = 22;
-
     /* 先扫一遍算列宽，避免备注（楼栋名）一长就顶歪整行 */
     for (i = 0; i < q->count; i++) {
         const Operation *op = &q->items[(q->head + i) % q->capacity];
@@ -364,7 +359,6 @@ void op_queue_print(const OpQueue *q, const char *title, int inboundOnly)
         w = cd_disp_width(op->slot); if (w + 1 > wSlot) wSlot = w + 1;
         w = cd_disp_width(op->note); if (w + 1 > wNote) wNote = w + 1;
     }
-
     printf("\n%s（共 %d 条%s）：\n", title ? title : "操作流水", q->count,
            inboundOnly ? "，仅列入库" : "");
     printf("  ");
@@ -494,11 +488,9 @@ ErrorCode pkg_add(PkgSystem *sys, Package *pkg)
     Package *p;
     if (!pkg || pkg->id[0] == '\0') return ERR_EMPTY_KEY;
     if (id_hash_peek(&sys->hash, pkg->id)) return ERR_DUP_KEY;
-
     p = (Package *)malloc(sizeof(Package));
     if (!p) return ERR_NO_MEMORY;
     *p = *pkg;
-
     if (!pkg_list_push(&sys->list, p)) { free(p); return ERR_NO_MEMORY; }
     if (!id_hash_insert(&sys->hash, p)) {
         list_drop_ptr(sys, p);
@@ -514,7 +506,6 @@ ErrorCode pkg_add(PkgSystem *sys, Package *pkg)
         free(p);
         return ERR_NO_MEMORY;
     }
-
     /* 功能2 接入点：入库即上架。
      * 1) 货架文件里如果已经把这个单号挂在某个位上（运营中数据），沿用它；
      * 2) 否则按"前序第一个空位"分配（首次适应）；
@@ -551,14 +542,11 @@ ErrorCode pkg_remove(PkgSystem *sys, const char *id, Package *backup)
     int i;
     if (!p) return ERR_NOT_FOUND;
     if (p->status == PKG_PICKED) return ERR_STATE;   /* 已取件不允许直接删除 */
-
     if (backup) *backup = *p;
-
     /* 功能2：删除包裹必须同时释放货架位，否则树里留着一个指向已删记录的"幽灵单号" */
     if (sys->shelf && strcmp(p->slot, "-") != 0) {
         shelf_detach(sys->shelf, p->slot, NULL, 0);
     }
-
     id_hash_remove(&sys->hash, id);
     if (p->pickCode[0] != '\0') code_hash_remove_pkg(&sys->codeHash, p);
     for (i = 0; i < sys->list.capacity; i++) {
@@ -584,7 +572,6 @@ ErrorCode pkg_modify_field(PkgSystem *sys, const char *id, int field,
     char oldv[64] = "";
     if (!p) return ERR_NOT_FOUND;
     if (p->status != PKG_IN_STOCK) return ERR_STATE;
-
     switch (field) {
     case 1:
         if (!newValue || !newValue[0]) return ERR_FIELD_MISSING;
@@ -631,7 +618,6 @@ ErrorCode pkg_pick(PkgSystem *sys, const char *id, PickRecord *rec,
     Package *p;
     PickRecord r;
     SNode *sn;
-
     if (!sys || !id || id[0] == '\0') return ERR_EMPTY_KEY;
     if (msg && msgCap > 0) msg[0] = '\0';
     p = id_hash_find(&sys->hash, id);
@@ -641,7 +627,6 @@ ErrorCode pkg_pick(PkgSystem *sys, const char *id, PickRecord *rec,
                           pkg_status_text(p->status));
         return ERR_STATE;
     }
-
     /* 摘链前的校验：这个位必须确实挂着本单号。
      * 若表与树本来就不一致（例如外部改过数据），这里宁可报错，
      * 也不"凭空摘掉一个位"，把错误留在原处等自检命令暴露出来。 */
@@ -660,26 +645,22 @@ ErrorCode pkg_pick(PkgSystem *sys, const char *id, PickRecord *rec,
             return ERR_STATE;
         }
     }
-
     /* 先压栈再动数据：压栈失败时数据一个字节都没改，不需要回滚 */
     snprintf(r.id, sizeof(r.id), "%.*s", (int)sizeof(r.id) - 1, p->id);
     snprintf(r.slot, sizeof(r.slot), "%.*s", (int)sizeof(r.slot) - 1, p->slot);
     r.status = p->status;
     if (!pick_stack_push(&sys->picks, &r)) return ERR_NO_MEMORY;
-
     if (sys->shelf && strcmp(p->slot, "-") != 0) {
         if (shelf_detach(sys->shelf, p->slot, NULL, 0) != ERR_OK) {
             pick_stack_pop(&sys->picks, NULL);   /* 退回刚压的那条，保持栈与数据同步 */
             return ERR_STATE;
         }
     }
-
     p->status = PKG_PICKED;
     snprintf(p->slot, sizeof(p->slot), "-");     /* 位已释放，记录里不再挂着它 */
     /* 流水里仍记原货架位：事后查"这个件原来放哪儿"要靠它，撤销栈里的同名字段
      * 只服务于"退出栈后立刻还原"，两者不要混为一谈 */
     op_queue_push(&sys->ops, OP_PICK, p->id, r.slot, "取件（可撤销）");
-
     if (rec) *rec = r;
     if (msg) {
         if (strcmp(r.slot, "-") == 0)
@@ -698,14 +679,12 @@ ErrorCode pkg_undo_pick(PkgSystem *sys, PickRecord *rec, char *msg, size_t msgCa
     Package *p;
     SNode *sn;
     int hasSlot;
-
     if (!sys) return ERR_STATE;
     if (msg && msgCap > 0) msg[0] = '\0';
     /* 只"看"栈顶不动栈：后面任何一步校验不过都原样返回，让用户先处理占位再重试。
      * 若先弹出再校验，失败后就得把记录塞回去，一旦塞回顺序出错，
      * 撤销顺序（LIFO）就乱了。 */
     if (!pick_stack_peek(&sys->picks, &r)) return ERR_EMPTY_STACK;
-
     p = id_hash_find(&sys->hash, r.id);
     if (!p) {
         if (msg) snprintf(msg, msgCap, "单号 %s 已不在包裹表中（悬空记录）", r.id);
@@ -716,7 +695,6 @@ ErrorCode pkg_undo_pick(PkgSystem *sys, PickRecord *rec, char *msg, size_t msgCa
                           r.id, pkg_status_text(p->status));
         return ERR_STATE;
     }
-
     hasSlot = (strcmp(r.slot, "-") != 0);
     if (hasSlot) {
         if (!sys->shelf) {
@@ -734,17 +712,14 @@ ErrorCode pkg_undo_pick(PkgSystem *sys, PickRecord *rec, char *msg, size_t msgCa
             return ERR_BUSY;
         }
     }
-
     if (hasSlot && shelf_attach(sys->shelf, r.slot, r.id) != ERR_OK) {
         if (msg) snprintf(msg, msgCap, "把单号 %s 挂回货架位 %s 失败", r.id, r.slot);
         return ERR_BUSY;
     }
-
     p->status = r.status;
     snprintf(p->slot, sizeof(p->slot), "%.*s", (int)sizeof(p->slot) - 1, r.slot);
     pick_stack_pop(&sys->picks, NULL);
     op_queue_push(&sys->ops, OP_UNDO, p->id, r.slot, "撤销取件");
-
     if (rec) *rec = r;
     if (msg) {
         if (hasSlot)
@@ -767,30 +742,24 @@ ErrorCode pkg_load_file(PkgSystem *sys, const char *path, LoadStats *st)
     int lineCount = 0, i;
     int unshelved = 0;
     char realPath[512];
-
     if (cd_file_to_text(path, &text) != 0) return ERR_FILE_OPEN;
     snprintf(realPath, sizeof(realPath), "%s", path);
     lines = cd_split_lines(text, &lineCount);
     if (!lines) { free(text); return ERR_NO_MEMORY; }
-
     for (i = 0; i < lineCount; i++) {
         char *line = lines[i];
         char *fields[40];
         int n;
         Package pkg;
-
         cd_trim(line);
         if (line[0] == '\0' || line[0] == '#') { if (st) st->comments++; continue; }
         if (st) st->scanned++;
-
         n = cd_split(line, fields, 40);
         if (n < 7) {
             report_line(realPath, i + 1, ERR_FIELD_MISSING, NULL, st);
             continue;
         }
-
         memset(&pkg, 0, sizeof(pkg));
-
         /* 头部固定 2 段 */
         if (strlen(fields[0]) >= PKG_ID_LEN || strlen(fields[1]) >= PKG_CODE_LEN) {
             report_line(realPath, i + 1, ERR_FIELD_LONG, "单号或取件码过长", st);
@@ -802,10 +771,8 @@ ErrorCode pkg_load_file(PkgSystem *sys, const char *path, LoadStats *st)
             report_line(realPath, i + 1, ERR_EMPTY_KEY, "取件码为空", st);
             continue;
         }
-
         /* 尾部固定 3 段：重量 / 加急 / 时间 */
         snprintf(pkg.inTime, sizeof(pkg.inTime), "%s", fields[n - 1]);
-
         if (!cd_parse_double(fields[n - 3], &pkg.weight)) {
             report_line(realPath, i + 1, ERR_NUM_FORMAT, fields[n - 3], st);
             continue;
@@ -823,14 +790,12 @@ ErrorCode pkg_load_file(PkgSystem *sys, const char *path, LoadStats *st)
             report_line(realPath, i + 1, ERR_TIME_FORMAT, pkg.inTime, st);
             continue;
         }
-
         /* 楼栋：倒数第 4 段 */
         if (strlen(fields[n - 4]) >= PKG_BLDG_LEN) {
             report_line(realPath, i + 1, ERR_FIELD_LONG, "宿舍楼名过长", st);
             continue;
         }
         snprintf(pkg.building, sizeof(pkg.building), "%s", fields[n - 4]);
-
         /* 收件人：第 3 段 .. 倒数第 5 段（可能多段，合并） */
         {
             char nameBuf[128] = "";
@@ -858,15 +823,12 @@ ErrorCode pkg_load_file(PkgSystem *sys, const char *path, LoadStats *st)
                 st->warned++;
             }
         }
-
         if (pkg.id[0] == '\0') {
             report_line(realPath, i + 1, ERR_EMPTY_KEY, NULL, st);
             continue;
         }
-
         snprintf(pkg.slot, sizeof(pkg.slot), "-");      /* 待上架，由功能2 分配 */
         pkg.status = PKG_IN_STOCK;
-
         {
             ErrorCode ec;
             /* 取件码重复不拒绝入库（业务上仍可能发生），但要提示：按取件码
@@ -886,12 +848,10 @@ ErrorCode pkg_load_file(PkgSystem *sys, const char *path, LoadStats *st)
                 continue;
             }
         }
-
         if (st) st->loaded++;
         if (strcmp(pkg.slot, "-") == 0) unshelved++;
         op_queue_push(&sys->ops, OP_INBOUND, pkg.id, pkg.slot, pkg.building);
     }
-
     free(lines);
     free(text);
     if (unshelved > 0) {
@@ -922,7 +882,6 @@ void pkg_cols_init(PkgCols *c, const PkgSystem *sys)
     c->urgent = COL_URGENT_MIN; c->time = COL_TIME;
     c->slot = COL_SLOT_MIN; c->status = COL_STATUS_MIN;
     if (!sys) return;
-
     for (i = 0; i < sys->list.capacity; i++) {
         const Package *p = sys->list.items[i];
         int w;
@@ -1002,10 +961,8 @@ static void hash_perf_one(IdHash *h, const PackageList *list, int codeMode)
 {
     int i, b, maxChain = 0, emptyBuckets = 0;
     long sL0, sP0, fL0, fP0, failN;
-
     sL0 = h->succLookups; sP0 = h->succProbes;
     fL0 = h->failLookups; fP0 = h->failProbes;
-
     for (b = 0; b < h->bucketCount; b++) {
         int len = 0;
         IdNode *p = h->buckets[b];
@@ -1013,7 +970,6 @@ static void hash_perf_one(IdHash *h, const PackageList *list, int codeMode)
         if (len > maxChain) maxChain = len;
         if (len == 0) emptyBuckets++;
     }
-
     /* 成功查找：每条记录查一次 */
     for (i = 0; i < list->capacity; i++) {
         Package *p = list->items[i];
@@ -1024,7 +980,6 @@ static void hash_perf_one(IdHash *h, const PackageList *list, int codeMode)
             id_hash_find(h, p->id);
         }
     }
-
     /* 失败查找：4000 个伪随机键。
      * 2026-12-07 实测：原来固定用 "ZZ000000"~"ZZ000019" 这 20 个探针，它们会扎堆
      * 落到少数桶上（31 桶时平均命中链长 1.00，而理论值 α=0.65；换 61 桶又掉到 0.10），
@@ -1055,7 +1010,6 @@ static void hash_perf_one(IdHash *h, const PackageList *list, int codeMode)
             }
         }
     }
-
     failN = h->failLookups - fL0;
     printf("\n【%s性能自测】\n", codeMode ? "取件码哈希表（取件码 → 货架位）" : "单号哈希表");
     printf("  桶数            : %d（空桶 %d 个，最长链 %d）\n", h->bucketCount, emptyBuckets, maxChain);
@@ -1088,7 +1042,6 @@ void pkg_print_summary(const PkgSystem *sys)
     double totalW = 0.0, maxW = 0.0;
     int  bldgCount = 0;
     char bldgs[64][PKG_BLDG_LEN];
-
     for (i = 0; i < sys->list.capacity; i++) {
         Package *p = sys->list.items[i];
         int k, found = 0;
@@ -1106,7 +1059,6 @@ void pkg_print_summary(const PkgSystem *sys)
             bldgCount++;
         }
     }
-
     printf("\n【数据规模摘要】\n");
     printf("  包裹总数      : %d 条\n", sys->list.count);
     printf("  加急件        : %d 条（普通件 %d 条）\n", urgent, sys->list.count - urgent);

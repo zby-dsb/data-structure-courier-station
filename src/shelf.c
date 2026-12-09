@@ -223,13 +223,11 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
     char **lines;
     int lineCount = 0, i;
     char realPath[512];
-
     if (!t || !t->root) return ERR_STATE;
     if (cd_file_to_text(path, &text) != 0) return ERR_FILE_OPEN;
     snprintf(realPath, sizeof(realPath), "%s", path);
     lines = cd_split_lines(text, &lineCount);
     if (!lines) { free(text); return ERR_NO_MEMORY; }
-
     for (i = 0; i < lineCount; i++) {
         char *line = lines[i];
         char *f[16];
@@ -238,11 +236,9 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
         char shelfName[SNODE_NAME_LEN];
         char code[SLOT_CODE_LEN];
         SNode *zone, *shelf, *level, *slot;
-
         cd_trim(line);
         if (line[0] == '\0' || line[0] == '#') { if (st) st->comments++; continue; }
         if (st) st->scanned++;
-
         n = cd_split(line, f, 16);
         if (n < 6) {
             report_line(realPath, i + 1, ERR_FIELD_MISSING, NULL, st);
@@ -252,7 +248,6 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
             printf("  [警告] 第%d行: 字段数 %d > 6，多余段已忽略\n", i + 1, n);
             st->warned++;
         }
-
         /* 四个层级字段的长度必须受控，否则四级编码会超 PKG_SLOT_LEN（16 字节），
          * 上架时 snprintf 截断会让货架位码变成"半个汉字"或错码。 */
         if (f[0][0] == '\0' || strlen(f[0]) > 2) {
@@ -275,17 +270,14 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
             report_line(realPath, i + 1, ERR_OCC_FLAG, f[4], st);
             continue;
         }
-
         hasId = (strcmp(f[5], "-") != 0 && f[5][0] != '\0');
         if (hasId && strlen(f[5]) >= PKG_ID_LEN) {
             report_line(realPath, i + 1, ERR_FIELD_LONG, "包裹单号过长", st);
             continue;
         }
-
         canon_num(f[1], shelfNo, sizeof(shelfNo), 2);
         canon_num(f[2], levelNo, sizeof(levelNo), 1);
         canon_num(f[3], posNo,   sizeof(posNo),   2);
-
         /* 建树：区 -> 架 -> 层 -> 位 */
         zone = child_get_or_create(t->root, SN_ZONE, f[0], "");
         if (!zone) { report_line(realPath, i + 1, ERR_NO_MEMORY, NULL, st); continue; }
@@ -294,7 +286,6 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
         if (!shelf) { report_line(realPath, i + 1, ERR_NO_MEMORY, NULL, st); continue; }
         level = child_get_or_create(shelf, SN_LEVEL, levelNo, shelf->code);
         if (!level) { report_line(realPath, i + 1, ERR_NO_MEMORY, NULL, st); continue; }
-
         snprintf(code, sizeof(code), "%.11s-%.3s", level->code, posNo);
         if (child_find(level, posNo)) {
             report_line(realPath, i + 1, ERR_DUP_SLOT, code, st);   /* 同一货架位写了两遍 */
@@ -302,7 +293,6 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
         }
         slot = child_get_or_create(level, SN_SLOT, posNo, level->code);
         if (!slot) { report_line(realPath, i + 1, ERR_NO_MEMORY, NULL, st); continue; }
-
         /* 占用状态以"单号是否为空"为准，标记与单号矛盾时告警并按单号处理，
          * 这样现场给的"运营中"数据（部分已占）不会被误读成空架。 */
         if (occ == 1 && !hasId) {
@@ -316,7 +306,6 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
         } else {
             occupied = (occ == 1);
         }
-
         if (occupied) {
             char other[SLOT_CODE_LEN];
             if (shelf_find_by_pkg(t, f[5], other, sizeof(other))) {
@@ -332,7 +321,6 @@ ErrorCode shelf_load_file(ShelfTree *t, const char *path, LoadStats *st)
         }
         if (st) st->loaded++;
     }
-
     free(lines);
     free(text);
     shelf_refresh(t);
@@ -344,7 +332,6 @@ ErrorCode shelf_build(ShelfTree *t, int zoneCnt, int shelfPerZone,
                       int levelCnt, int posPerLevel)
 {
     int zi, si, li, pi;
-
     if (!t || !t->root) return ERR_STATE;
     if (zoneCnt <= 0 || zoneCnt > 26 ||
         shelfPerZone <= 0 || shelfPerZone > 999 ||
@@ -360,14 +347,12 @@ ErrorCode shelf_build(ShelfTree *t, int zoneCnt, int shelfPerZone,
                      * (double)levelCnt * (double)posPerLevel;
         if (total > (double)SHELF_SLOT_MAX) return ERR_NUM_RANGE;
     }
-
     for (zi = 0; zi < zoneCnt; zi++) {
         char zoneName[8];
         SNode *zone;
         snprintf(zoneName, sizeof(zoneName), "%c", (char)('A' + zi));
         zone = child_get_or_create(t->root, SN_ZONE, zoneName, "");
         if (!zone) return ERR_NO_MEMORY;
-
         for (si = 1; si <= shelfPerZone; si++) {
             char shelfNo[16], shelfName[32];
             SNode *shelf;
@@ -375,14 +360,12 @@ ErrorCode shelf_build(ShelfTree *t, int zoneCnt, int shelfPerZone,
             snprintf(shelfName, sizeof(shelfName), "%s-%s", zoneName, shelfNo);
             shelf = child_get_or_create(zone, SN_SHELF, shelfName, "");   /* 架名已含区前缀，编码即架名 */
             if (!shelf) return ERR_NO_MEMORY;
-
             for (li = 1; li <= levelCnt; li++) {
                 char levelName[16];
                 SNode *level;
                 snprintf(levelName, sizeof(levelName), "%d", li);
                 level = child_get_or_create(shelf, SN_LEVEL, levelName, shelf->code);
                 if (!level) return ERR_NO_MEMORY;
-
                 for (pi = 1; pi <= posPerLevel; pi++) {
                     char posName[16];
                     snprintf(posName, sizeof(posName), "%02d", pi);
@@ -405,7 +388,6 @@ static int split_slot_code(const char *code, char parts[4][SNODE_NAME_LEN])
     char buf[SLOT_CODE_LEN];
     char *p, *q;
     int k = 0;
-
     if (!code || strlen(code) >= sizeof(buf)) return 0;
     snprintf(buf, sizeof(buf), "%s", code);
     p = buf;
@@ -437,7 +419,6 @@ SNode *shelf_find_shelf(const ShelfTree *t, const char *shelfCode)
     const char *dash;
     size_t len;
     SNode *zone;
-
     if (!t || !t->root || !shelfCode) return NULL;
     dash = strchr(shelfCode, '-');
     if (!dash || strchr(dash + 1, '-')) return NULL;   /* 架编码必须是 "区-架号" 两段 */
@@ -455,10 +436,8 @@ SNode *shelf_find_slot(const ShelfTree *t, const char *slotCode)
     char parts[4][SNODE_NAME_LEN];
     char shelfName[SNODE_NAME_LEN * 2 + 2];   /* 两段名字拼接，留足容量 */
     SNode *zone, *shelf, *level;
-
     if (!t || !t->root || !slotCode) return NULL;
     if (!split_slot_code(slotCode, parts)) return NULL;
-
     zone = child_find(t->root, parts[0]);
     if (!zone) return NULL;
     snprintf(shelfName, sizeof(shelfName), "%s-%s", parts[0], parts[1]);
@@ -694,20 +673,16 @@ static void dump_sub(const SNode *n, const char *prefix, int isLast, int isRoot)
     char label[128];
     char childPrefix[160];
     int i;
-
     if (isRoot) {
         /* 根的规模另算：直接由 tree 汇总打印更准确 */
         snprintf(label, sizeof(label), "货架区");
     } else {
         node_label_ex(n, label, sizeof(label));
     }
-
     if (isRoot) printf("%s\n", label);
     else printf("%s%s%s\n", prefix, isLast ? "\\-- " : "+-- ", label);
-
     if (isRoot) snprintf(childPrefix, sizeof(childPrefix), "%s", "");
     else snprintf(childPrefix, sizeof(childPrefix), "%s%s", prefix, isLast ? "    " : "|   ");
-
     for (i = 0; i < n->childCount; i++) {
         dump_sub(n->child[i], childPrefix, i == n->childCount - 1, 0);
     }
@@ -747,7 +722,6 @@ static void seq_push(SeqBuf *sb, const char *text)
 {
     int w = cd_disp_width(text);
     size_t cur;
-
     if (sb->len > 0 && sb->len + w + 2 > 104) seq_flush(sb);
     cur = strlen(sb->buf);
     if (sb->len > 0 && cur + 3 < sizeof(sb->buf)) {
@@ -811,10 +785,8 @@ static void visit_level(const SNode *n, void *ctx)
     LevelCtx *c = (LevelCtx *)ctx;
     char label[96];
     int w;
-
     node_label(n, label, sizeof(label));
     w = cd_disp_width(label);
-
     if (n->depth != c->curDepth) {
         if (c->curDepth >= 0) printf("\n");
         printf("  深度 %d（%s）: ", n->depth, kind_layer_name(n->kind));
@@ -840,7 +812,6 @@ void shelf_print_levelorder(const ShelfTree *t)
 {
     LevelCtx c;
     int peak, widest = 0, widestDepth = 0, d;
-
     memset(&c, 0, sizeof(c));
     c.curDepth = -1;
     printf("\n【层序遍历（非递归，借循环队列）】\n");
@@ -911,7 +882,6 @@ void shelf_print_by_zone(const ShelfTree *t, const char *zone)
     int zi, si;
     printf("\n【按区遍历】%s\n", (zone && zone[0]) ? zone : "（全部区）");
     if (!t || !t->root || t->slotCount == 0) { printf("  （货架树为空）\n"); return; }
-
     for (zi = 0; zi < t->root->childCount; zi++) {
         const SNode *z = t->root->child[zi];
         int slots = 0, freeSlots = 0;
@@ -938,7 +908,6 @@ void shelf_print_by_shelf(const ShelfTree *t, const char *shelfCode)
     int zi, si, found = 0;
     printf("\n【按架遍历】%s\n", (shelfCode && shelfCode[0]) ? shelfCode : "（全部架）");
     if (!t || !t->root || t->slotCount == 0) { printf("  （货架树为空）\n"); return; }
-
     for (zi = 0; zi < t->root->childCount; zi++) {
         const SNode *zone = t->root->child[zi];
         for (si = 0; si < zone->childCount; si++) {
@@ -993,19 +962,15 @@ void shelf_print_free(const ShelfTree *t, const char *scope)
 {
     FreeCtx c;
     int total;
-
     memset(&c, 0, sizeof(c));
     c.scope = scope;
-
     if (scope && scope[0]) printf("\n【空位查询】范围：%s\n", scope);
     else                   printf("\n【空位查询】范围：全部货架\n");
     if (!t || !t->root || t->slotCount == 0) { printf("  （货架树为空）\n"); return; }
-
     if (scope && scope[0] && !shelf_find_zone(t, scope) && !shelf_find_shelf(t, scope)) {
         printf("  [未找到] 没有这个区或货架：%s\n", scope);
         return;
     }
-
     /* 先数一遍再打印，否则输出顺序会变成"编码在前、共 N 个在后" */
     shelf_preorder(t, visit_free_count, &c);
     total = c.count;
@@ -1017,7 +982,6 @@ void shelf_print_free(const ShelfTree *t, const char *scope)
     c.count = 0;
     shelf_preorder(t, visit_free, &c);
     seq_flush(&c.sb);
-
     if (scope && scope[0] && strchr(scope, '-') == NULL) {
         printf("  （%s 区空位 %d 个，占全部空位的 %.1f%%）\n",
                scope, total,
@@ -1058,13 +1022,11 @@ void shelf_print_stats(const ShelfTree *t)
 {
     int zi, peak;
     int memNodes, memChild, childCapSum;
-
     printf("\n【货架统计】\n");
     if (!t || !t->root || t->slotCount == 0) {
         printf("  （货架树为空，请先载入货架数据）\n");
         return;
     }
-
     printf("  规模        : %d 区 / %d 架 / %d 层节点 / %d 位\n",
            t->zoneCount, t->shelfCount, t->levelCount, t->slotCount);
     /* 各架布局一般一致，取代表架说明"每架几层、每层几位"，
@@ -1085,7 +1047,6 @@ void shelf_print_stats(const ShelfTree *t)
            (double)t->occupiedCount * 100.0 / t->slotCount);
     printf("  树节点      : %d 个（含虚拟根），树深 %d（区→架→层→位）\n",
            t->nodeCount, t->maxDepth);
-
     /* 内存估算：节点本体 + 孩子指针数组（按实际容量算，不猜） */
     childCapSum = sum_child_cap(t->root);
     memNodes = t->nodeCount * (int)sizeof(SNode);
@@ -1094,7 +1055,6 @@ void shelf_print_stats(const ShelfTree *t)
            "（节点 %d + 孩子数组容量 %d × 指针 %d）\n",
            (int)sizeof(SNode), memNodes + memChild, memNodes,
            childCapSum, (int)sizeof(SNode *));
-
     peak = shelf_levelorder(t, NULL, NULL);
     printf("  层序队列峰值: %d（实测）\n", peak);
     printf("  峰值估算说明: 非递归层序遍历的队列长度不会超过「最宽一层」的节点数。\n");
@@ -1104,7 +1064,6 @@ void shelf_print_stats(const ShelfTree *t)
            peak * (int)sizeof(SNode *), peak, (int)sizeof(SNode *));
     printf("                一般式：若 z 区、每区 s 架、每架 l 层、每层 p 位，则\n");
     printf("                最宽层 = z·s·l·p（即全部货架位数），峰值不会超过它。\n");
-
     printf("\n  按区明细：\n");
     printf("    ");
     cd_print_pad("区", 8);

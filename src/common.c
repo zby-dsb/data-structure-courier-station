@@ -82,7 +82,6 @@ static int is_valid_utf8(const unsigned char *s, size_t n)
         else if ((c & 0xF0) == 0xE0) { extra = 2; cp = c & 0x0F; }
         else if ((c & 0xF8) == 0xF0) { extra = 3; cp = c & 0x07; }
         else return 0;
-
         if (i + (size_t)extra >= n) return 0;
         for (int k = 1; k <= extra; k++) {
             if ((s[i + k] & 0xC0) != 0x80) return 0;
@@ -152,26 +151,20 @@ void cd_clean_path(const char *in, char *out, size_t cap)
 {
     size_t len;
     int round;
-
     if (!out || cap == 0) return;
     if (!in) { out[0] = '\0'; return; }
-
     len = strlen(in);
     if (len >= cap) len = cap - 1;
     memcpy(out, in, len);
     out[len] = '\0';
-
     /* 引号与空白可能交替出现（" ' x.txt ' "），循环剥几轮 */
     for (round = 0; round < 4; round++) {
         size_t a = 0;
         unsigned char first, last;
-
         while (out[a] && isspace((unsigned char)out[a])) a++;
         if (a > 0) memmove(out, out + a, strlen(out + a) + 1);
-
         len = strlen(out);
         while (len > 0 && isspace((unsigned char)out[len - 1])) out[--len] = '\0';
-
         if (len < 2) break;
         first = (unsigned char)out[0];
         last  = (unsigned char)out[len - 1];
@@ -182,7 +175,6 @@ void cd_clean_path(const char *in, char *out, size_t cap)
         }
         break;
     }
-
     len = strlen(out);
     if (len >= 2 && (out[len - 1] == '/' || out[len - 1] == '\\')) {
         unsigned char prev = (unsigned char)out[len - 2];
@@ -197,7 +189,6 @@ void cd_clean_path(const char *in, char *out, size_t cap)
 FILE *cd_fopen(const char *path, const char *mode)
 {
     char clean[1024];
-
     if (!path) return NULL;
     cd_clean_path(path, clean, sizeof(clean));
     path = clean;
@@ -224,30 +215,25 @@ int cd_file_to_text(const char *path, char **outText)
     long size;
     char *buf;
     size_t n;
-
     if (!path || !outText) return -1;
     *outText = NULL;
-
     fp = cd_fopen(path, "rb");
     if (!fp) return -1;
     if (fseek(fp, 0, SEEK_END) != 0) { fclose(fp); return -1; }
     size = ftell(fp);
     if (size < 0) { fclose(fp); return -1; }
     rewind(fp);
-
     buf = (char *)malloc((size_t)size + 1);
     if (!buf) { fclose(fp); return -1; }
     n = fread(buf, 1, (size_t)size, fp);
     fclose(fp);
     buf[n] = '\0';
-
     /* 去 UTF-8 BOM */
     if (n >= 3 && (unsigned char)buf[0] == 0xEF &&
         (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF) {
         memmove(buf, buf + 3, n - 2);
         n -= 3;
     }
-
     /* 非 UTF-8 则按 GBK(CP_ACP) 转换 —— 教师用记事本保存的数据可能是 ANSI */
     if (n > 0 && !is_valid_utf8((const unsigned char *)buf, n)) {
 #ifdef _WIN32
@@ -261,7 +247,6 @@ int cd_file_to_text(const char *path, char **outText)
         /* 转换失败则原样返回，避免直接失败 */
 #endif
     }
-
     *outText = buf;
     return 0;
 }
@@ -271,10 +256,8 @@ char **cd_split_lines(char *text, int *outCount)
     char **lines;
     int count = 0, cap = 256, i = 0;
     if (!text) { if (outCount) *outCount = 0; return NULL; }
-
     lines = (char **)malloc((size_t)cap * sizeof(char *));
     if (!lines) { if (outCount) *outCount = 0; return NULL; }
-
     lines[count++] = text;
     while (text[i] != '\0') {
         if (text[i] == '\r') {
@@ -321,17 +304,14 @@ int cd_locate_file(const char *fileName, char *out, size_t cap)
     char cand[2048];
     char clean[512];
     FILE *fp;
-
     if (!fileName || !out) return -1;
     /* 先清洗：去掉粘贴路径时带进来的引号/空格，否则下面所有尝试都注定失败 */
     cd_clean_path(fileName, clean, sizeof(clean));
     fileName = clean;
-
     /* 1) 原样（绝对路径或相对当前目录） */
     snprintf(cand, sizeof(cand), "%s", fileName);
     fp = cd_fopen(cand, "rb");
     if (fp) { fclose(fp); snprintf(out, cap, "%s", cand); return 0; }
-
     /* 2) ./data/<name> */
     snprintf(cand, sizeof(cand), "data/%s", fileName);
     fp = cd_fopen(cand, "rb");

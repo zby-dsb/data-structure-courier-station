@@ -30,17 +30,14 @@ static ErrorCode graph_ensure(Graph *g, int need)
     int **rows;
     int *cells;
     char **names;
-
     if (need <= g->maxV) return ERR_OK;
     if (need > GRAPH_V_MAX) return ERR_GRAPH_LIMIT;
-
     newMax = (g->maxV > 0) ? g->maxV : 16;
     while (newMax < need) {
         if (newMax > GRAPH_V_MAX / 2) { newMax = GRAPH_V_MAX; break; }
         newMax *= 2;
     }
     if (newMax < need) return ERR_GRAPH_LIMIT;      /* 双保险（例如上限被改小） */
-
     rows  = (int **)malloc((size_t)newMax * sizeof(int *));
     cells = (int *)malloc((size_t)newMax * (size_t)newMax * sizeof(int));
     names = (char **)malloc((size_t)newMax * sizeof(char *));
@@ -48,11 +45,9 @@ static ErrorCode graph_ensure(Graph *g, int need)
         free(rows); free(cells); free(names);
         return ERR_NO_MEMORY;                        /* 图保持原状，不留半个顶点 */
     }
-
     for (i = 0; i < newMax; i++) rows[i] = cells + (size_t)i * newMax;
     for (i = 0; i < newMax * newMax; i++) cells[i] = GRAPH_INF;
     for (i = 0; i < newMax; i++) names[i] = NULL;
-
     /* 旧图的权值与"名字指针"搬过来（名字本体不复制，所有权直接转移） */
     if (g->w) {
         for (i = 0; i < g->V; i++)
@@ -62,10 +57,8 @@ static ErrorCode graph_ensure(Graph *g, int need)
     if (g->names) {
         for (i = 0; i < g->V; i++) names[i] = g->names[i];
     }
-
     if (g->w) { free(g->w[0]); free(g->w); }         /* 只释放容器，名字指针已转移 */
     free(g->names);
-
     g->w = rows;
     g->names = names;
     g->maxV = newMax;
@@ -116,22 +109,17 @@ ErrorCode graph_vertex_add(Graph *g, const char *name, int *outIndex)
     int idx, v;
     char *copy;
     ErrorCode ec;
-
     if (outIndex) *outIndex = -1;
     if (!g || !name) return ERR_STATE;
     if (name[0] == '\0') return ERR_FIELD_LONG;      /* 空楼名无法映射 */
     if (strlen(name) >= GRAPH_NAME_LEN) return ERR_FIELD_LONG;
-
     idx = graph_vertex_lookup(g, name);
     if (idx >= 0) { if (outIndex) *outIndex = idx; return ERR_OK; }   /* 已存在，不重复建 */
-
     if (g->V >= GRAPH_V_MAX) return ERR_GRAPH_LIMIT;
     ec = graph_ensure(g, g->V + 1);
     if (ec != ERR_OK) return ec;
-
     copy = dup_str(name);
     if (!copy) return ERR_NO_MEMORY;
-
     v = g->V;
     g->names[v] = copy;
     g->V++;
@@ -182,15 +170,12 @@ ErrorCode graph_add_edge(Graph *g, int u, int v, int w, EdgeSetInfo *info)
 {
     EdgeSetInfo tmp;
     ErrorCode ec;
-
     if (!info) info = &tmp;
     info->existed = 0;
     info->oldWeight = GRAPH_INF;
     info->applied = 0;
-
     ec = edge_check(g, u, v, w);
     if (ec != ERR_OK) return ec;
-
     if (g->w[u][v] != GRAPH_INF) {
         /* 重边：DECISIONS D12「道路取最优」——保留较小权值并回填 existed，
          * 由调用方打印 [警告]，绝不静默取一条。 */
@@ -203,7 +188,6 @@ ErrorCode graph_add_edge(Graph *g, int u, int v, int w, EdgeSetInfo *info)
         }
         return ERR_OK;
     }
-
     g->w[u][v] = w;
     g->w[v][u] = w;
     g->E++;
@@ -215,7 +199,6 @@ ErrorCode graph_update_edge(Graph *g, int u, int v, int w)
 {
     ErrorCode ec = edge_check(g, u, v, w);
     if (ec != ERR_OK) return ec;
-
     if (g->w[u][v] == GRAPH_INF) g->E++;             /* 新边 */
     g->w[u][v] = w;
     g->w[v][u] = w;
@@ -237,17 +220,14 @@ ErrorCode graph_remove_edge(Graph *g, int u, int v)
 ErrorCode graph_apply_edit(Graph *g, int u, int v, int w, GraphEdit *undo)
 {
     ErrorCode ec;
-
     if (undo) {
         undo->u = u;
         undo->v = v;
         undo->oldWeight = GRAPH_INF;
         undo->existed = 0;
     }
-
     ec = edge_check(g, u, v, w);
     if (ec != ERR_OK) return ec;
-
     if (undo) {
         undo->existed = (g->w[u][v] != GRAPH_INF);
         undo->oldWeight = g->w[u][v];
@@ -275,29 +255,24 @@ static int split_road_line(char *line, char *nameA, size_t capA,
 {
     size_t len;
     char *p, *q, *sp;
-
     *ec = ERR_OK;
     if (outWTok) *outWTok = NULL;
     len = strlen(line);
     p = line + len;
     while (p > line && !isspace((unsigned char)p[-1])) p--;   /* p = 权值首字符 */
     if (p == line) { *ec = ERR_FIELD_MISSING; return 0; }     /* 只有一列，连权值都没有 */
-
     q = p;
     while (q > line && isspace((unsigned char)q[-1])) q--;    /* 回退过权值前的空白 */
     if (q == line) { *ec = ERR_FIELD_MISSING; return 0; }     /* 只有权值、没有楼名 */
     *q = 0;                                                   /* 截掉权值，留下"楼名部分" */
-
     cd_trim(line);
     if (line[0] == 0) { *ec = ERR_FIELD_MISSING; return 0; }
-
     sp = line;
     while (*sp && !isspace((unsigned char)*sp)) sp++;
     if (*sp == 0) { *ec = ERR_FIELD_MISSING; return 0; }      /* 只有一个楼名 */
     *sp = 0;
     sp++;
     cd_trim(sp);
-
     if (line[0] == 0 || sp[0] == 0) { *ec = ERR_EMPTY_NAME; return 0; }
     if (strlen(line) >= capA || strlen(sp) >= capB) { *ec = ERR_FIELD_LONG; return 0; }
     snprintf(nameA, capA, "%s", line);
@@ -328,12 +303,10 @@ ErrorCode graph_load_file(Graph *g, const char *path, LoadStats *st)
     char **lines;
     int lineCount = 0, i;
     Graph tmp;
-
     if (!g || !path) return ERR_STATE;
     if (cd_file_to_text(path, &text) != 0) return ERR_FILE_OPEN;   /* 原图保持不变 */
     lines = cd_split_lines(text, &lineCount);
     if (!lines) { free(text); return ERR_NO_MEMORY; }
-
     graph_init(&tmp);                       /* 先在临时图上建，成功才替换（原子性） */
     for (i = 0; i < lineCount; i++) {
         char *line = lines[i];
@@ -342,11 +315,9 @@ ErrorCode graph_load_file(Graph *g, const char *path, LoadStats *st)
         int w = 0, ia, ib, need;
         ErrorCode ec;
         EdgeSetInfo info;
-
         cd_trim(line);
         if (line[0] == '\0' || line[0] == '#') { if (st) st->comments++; continue; }
         if (st) st->scanned++;
-
         if (!split_road_line(line, nameA, sizeof(nameA), nameB, sizeof(nameB), &wtok, &ec)) {
             const char *det = NULL;
             if (ec == ERR_FIELD_LONG) det = "楼名超过 31 字节（UTF-8 约 10 个汉字）";
@@ -368,7 +339,6 @@ ErrorCode graph_load_file(Graph *g, const char *path, LoadStats *st)
             report_line(path, i + 1, ERR_SELF_LOOP, nameA, st);
             continue;
         }
-
         /* 顶点由边端点隐式产生：先查后建，并提前判上限，
          * 避免"只建成了一个端点"的半条边留下孤立顶点。 */
         ia = graph_vertex_lookup(&tmp, nameA);
@@ -381,10 +351,8 @@ ErrorCode graph_load_file(Graph *g, const char *path, LoadStats *st)
         ec = graph_vertex_add(&tmp, nameA, &ia);
         if (ec == ERR_OK) ec = graph_vertex_add(&tmp, nameB, &ib);
         if (ec != ERR_OK) { report_line(path, i + 1, ec, NULL, st); continue; }
-
         ec = graph_add_edge(&tmp, ia, ib, w, &info);
         if (ec != ERR_OK) { report_line(path, i + 1, ec, NULL, st); continue; }
-
         if (info.existed) {
             printf("  [警告] 第%d行: 重边 %s - %s 原 %d m / 新 %d m，%s\n",
                    i + 1, nameA, nameB, info.oldWeight, w,
@@ -394,7 +362,6 @@ ErrorCode graph_load_file(Graph *g, const char *path, LoadStats *st)
         }
         if (st) st->loaded++;
     }
-
     free(lines);
     free(text);
     graph_free(g);
@@ -407,7 +374,6 @@ ErrorCode graph_clone(Graph *dst, const Graph *src)
     Graph tmp;
     int i, j, idx;
     ErrorCode ec;
-
     if (!dst || !src) return ERR_STATE;
     graph_init(&tmp);
     for (i = 0; i < src->V; i++) {
@@ -418,7 +384,6 @@ ErrorCode graph_clone(Graph *dst, const Graph *src)
         for (j = 0; j < src->V; j++)
             tmp.w[i][j] = src->w[i][j];
     tmp.E = src->E;
-
     graph_free(dst);          /* 目标图原先的内容由调用方决定是否需要，这里直接替换 */
     *dst = tmp;
     return ERR_OK;
@@ -428,13 +393,11 @@ int graph_component_count(const Graph *g)
 {
     int *seen, *stack;
     int V, comps = 0, i, top;
-
     if (!g || g->V <= 0) return 0;
     V = g->V;
     seen = (int *)calloc((size_t)V, sizeof(int));
     stack = (int *)malloc((size_t)V * sizeof(int));
     if (!seen || !stack) { free(seen); free(stack); return -1; }
-
     for (i = 0; i < V; i++) {
         if (seen[i]) continue;
         comps++;
@@ -472,7 +435,6 @@ void graph_print_summary(const Graph *g)
     int V, i, minDeg = 0, maxDeg = 0, comps;
     long full;
     double density = 0.0, avg = 0.0;
-
     printf("\n");
     cd_rule(66, '=');
     printf(" 图结构摘要（邻接矩阵）\n");
@@ -484,7 +446,6 @@ void graph_print_summary(const Graph *g)
     }
     V = g->V;
     full = (long)V * (V - 1) / 2;
-
     printf(" 顶点数 V = %d        无向边数 E = %d\n", V, g->E);
     printf(" 完全图边数 V(V-1)/2 = %ld", full);
     if (full > 0) {
@@ -493,7 +454,6 @@ void graph_print_summary(const Graph *g)
     } else {
         printf("        稠密度 = —（顶点不足 2 个）\n");
     }
-
     for (i = 0; i < V; i++) {
         int d = graph_degree(g, i);
         if (i == 0 || d < minDeg) minDeg = d;
@@ -501,15 +461,12 @@ void graph_print_summary(const Graph *g)
     }
     avg = 2.0 * (double)g->E / (double)V;
     printf(" 平均度 2E/V = %.2f    最大度 %d    最小度 %d\n", avg, maxDeg, minDeg);
-
     comps = graph_component_count(g);
     printf(" 连通分量 = %d  %s\n", comps,
            comps == 1 ? "（全连通）" : (comps > 1 ? "（图不连通，MST 将输出最小生成森林）" : ""));
-
     printf(" 存储：已分配矩阵 %d×%d（实际使用 %d×%d），%d 个单元 × %d 字节 = %lu 字节\n",
            g->maxV, g->maxV, V, V, g->maxV * g->maxV, (int)sizeof(int),
            (unsigned long)((size_t)g->maxV * (size_t)g->maxV * sizeof(int)));
-
     if (density >= 50.0) {
         printf(" 判定：稠密度 %.1f%% 属稠密图 → 邻接矩阵优于邻接表（DECISIONS D3）\n", density);
     } else {
@@ -521,13 +478,11 @@ void graph_print_summary(const Graph *g)
 void graph_print_vertex_table(const Graph *g)
 {
     int i, nameW = 6;
-
     if (!g || g->V == 0) { printf(" [提示] 图中还没有顶点。\n"); return; }
     for (i = 0; i < g->V; i++) {
         int wd = cd_disp_width(graph_vertex_name(g, i));
         if (wd > nameW) nameW = wd;
     }
-
     printf("\n 顶点表（编号即矩阵下标；楼栋名 -> 编号为线性查找，DECISIONS D13）\n");
     printf("   ");
     cd_print_pad_r("编号", 6);
@@ -557,7 +512,6 @@ void graph_print_vertex_table(const Graph *g)
 void graph_print_matrix(const Graph *g, int maxRows)
 {
     int V, i, j, maxDigits = 1, cw, nameW = 4, rows, cols;
-
     if (!g || g->V == 0) { printf(" [提示] 图中还没有顶点。\n"); return; }
     V = g->V;
     for (i = 0; i < V; i++) {
@@ -579,7 +533,6 @@ void graph_print_matrix(const Graph *g, int maxRows)
     }
     rows = (maxRows <= 0 || maxRows > V) ? V : maxRows;
     cols = (V > 20) ? 20 : V;
-
     printf("\n 邻接矩阵（行 = 起点，列 = 终点；'.' = 无边，对角线 0；行列编号见顶点表）\n");
     printf("   ");
     cd_print_pad("行\\列", nameW + 2);
@@ -590,7 +543,6 @@ void graph_print_matrix(const Graph *g, int maxRows)
     }
     if (cols < V) printf(" …");
     printf("\n");
-
     for (i = 0; i < rows; i++) {
         const char *nm = graph_vertex_name(g, i);
         printf("   ");
@@ -640,11 +592,9 @@ ErrorCode graph_dijkstra(const Graph *g, int src, DijkstraResult *r)
     int V, i, v, round, best;
     int *visited;
     DijkstraResult tmp;
-
     if (!g || !r) return ERR_STATE;
     if (g->V <= 0 || !g->w) return ERR_STATE;
     if (src < 0 || src >= g->V) return ERR_NOT_FOUND;
-
     V = g->V;
     dijkstra_result_init(&tmp);
     tmp.src = src;
@@ -665,7 +615,6 @@ ErrorCode graph_dijkstra(const Graph *g, int src, DijkstraResult *r)
         tmp.roundRelax[i] = 0;
     }
     tmp.dist[src] = 0;
-
     /* V 轮：每轮在未确定集合里选 dist 最小者（V 个顶点，无需堆；D4） */
     for (round = 0; round < V; round++) {
         best = -1;
@@ -675,11 +624,9 @@ ErrorCode graph_dijkstra(const Graph *g, int src, DijkstraResult *r)
             if (best < 0 || tmp.dist[v] < tmp.dist[best]) best = v;
         }
         if (best < 0 || tmp.dist[best] == GRAPH_INF) break;   /* 剩余顶点都不可达 */
-
         visited[best] = 1;
         tmp.order[best] = round;
         tmp.reached++;
-
         for (v = 0; v < V; v++) {
             int w = g->w[best][v];
             if (visited[v] || w == GRAPH_INF) continue;
@@ -694,7 +641,6 @@ ErrorCode graph_dijkstra(const Graph *g, int src, DijkstraResult *r)
         }
     }
     free(visited);
-
     dijkstra_result_free(r);
     *r = tmp;
     return ERR_OK;
@@ -706,11 +652,9 @@ int graph_path_string(const Graph *g, const DijkstraResult *r, int dst,
     int path[GRAPH_V_MAX];
     int n = 0, c, i;
     size_t used = 0;
-
     if (!g || !r || !buf || cap == 0) return 0;
     if (dst < 0 || dst >= g->V) return 0;
     if (!r->dist || r->dist[dst] == GRAPH_INF) { buf[0] = '\0'; return 0; }
-
     c = dst;
     while (c >= 0) {
         if (n >= GRAPH_V_MAX) { buf[0] = '\0'; return 0; }     /* 防御：前驱成环 */
@@ -719,7 +663,6 @@ int graph_path_string(const Graph *g, const DijkstraResult *r, int dst,
         c = r->prev[c];
     }
     if (c != r->src) { buf[0] = '\0'; return 0; }
-
     buf[0] = '\0';
     for (i = n - 1; i >= 0; i--) {
         int len;
@@ -743,14 +686,12 @@ void graph_dijkstra_print(const Graph *g, const DijkstraResult *r,
 {
     int V, i, nameW = 6, round, unreachable;
     long bound;
-
     if (!g || !r || g->V == 0 || !r->dist) return;
     V = g->V;
     for (i = 0; i < V; i++) {
         int wd = cd_disp_width(graph_vertex_name(g, i));
         if (wd > nameW) nameW = wd;
     }
-
     printf("\n");
     cd_rule(66, '=');
     printf(" %s\n", title ? title : "单源最短路径（Dijkstra）");
@@ -762,7 +703,6 @@ void graph_dijkstra_print(const Graph *g, const DijkstraResult *r,
     printf("  ");
     cd_print_pad_r("距离(m)", 8);
     printf("  路径（前驱回溯）\n");
-
     for (i = 0; i < V; i++) {
         char distBuf[32], pathBuf[1024];
         if (i == r->src) continue;                 /* 源点到自己的 0 不占表 */
@@ -780,12 +720,10 @@ void graph_dijkstra_print(const Graph *g, const DijkstraResult *r,
         if (graph_path_string(g, r, i, pathBuf, sizeof(pathBuf))) printf("%s\n", pathBuf);
         else printf("（路径回溯失败）\n");
     }
-
     unreachable = V - r->reached;
     printf("\n 可达 %d / %d 个顶点", r->reached, V);
     if (unreachable > 0) printf("（%d 个不可达）", unreachable);
     printf("\n");
-
     if (verbose) {
         printf("\n 每轮选择（按「确定为最短路」的先后；每轮都要扫一遍未确定的顶点找最小）：\n");
         for (round = 0; round < V; round++) {
@@ -798,7 +736,6 @@ void graph_dijkstra_print(const Graph *g, const DijkstraResult *r,
                    r->dist[vtx], r->roundRelax[round]);
         }
     }
-
     bound = (long)V * (V + 1) / 2;
     printf("\n 统计：选最小值比较 %ld 次（累计上界 V(V+1)/2 = %ld）；"
            "松弛尝试 %ld 次，成功 %ld 次\n",
@@ -850,11 +787,9 @@ ErrorCode graph_prim(const Graph *g, const int *subset, int subsetCount, MstResu
 {
     int V, i, v, inCount = 0;
     int *inTree, *low, *closest;
-
     if (!g || !r) return ERR_STATE;
     if (g->V <= 0 || !g->w) return ERR_STATE;
     V = g->V;
-
     mst_result_free(r);                       /* 允许复用同一个结果结构 */
     r->inSet = (int *)calloc((size_t)V, sizeof(int));
     inTree = (int *)calloc((size_t)V, sizeof(int));
@@ -865,7 +800,6 @@ ErrorCode graph_prim(const Graph *g, const int *subset, int subsetCount, MstResu
         mst_result_free(r);
         return ERR_NO_MEMORY;
     }
-
     if (subset && subsetCount > 0) {
         for (i = 0; i < subsetCount; i++) {
             if (subset[i] >= 0 && subset[i] < V && !r->inSet[subset[i]]) {
@@ -882,7 +816,6 @@ ErrorCode graph_prim(const Graph *g, const int *subset, int subsetCount, MstResu
         return ERR_NOT_FOUND;
     }
     r->vertices = inCount;
-
     /* 逐连通分量跑 Prim：矩阵里没有边就把它们分成多棵子树（最小生成森林） */
     while (1) {
         int s = -1;
@@ -890,14 +823,12 @@ ErrorCode graph_prim(const Graph *g, const int *subset, int subsetCount, MstResu
             if (r->inSet[v] && !inTree[v]) { s = v; break; }
         }
         if (s < 0) break;
-
         r->components++;
         for (v = 0; v < V; v++) {
             low[v] = GRAPH_INF;
             closest[v] = -1;
         }
         low[s] = 0;
-
         while (1) {
             int best = -1, bestW = GRAPH_INF;
             for (v = 0; v < V; v++) {
@@ -906,7 +837,6 @@ ErrorCode graph_prim(const Graph *g, const int *subset, int subsetCount, MstResu
                 if (low[v] < bestW) { bestW = low[v]; best = v; }
             }
             if (best < 0 || bestW == GRAPH_INF) break;   /* 本分量已扩展完 */
-
             inTree[best] = 1;
             if (closest[best] >= 0) {
                 if (!mst_push(r, closest[best], best, bestW)) {
@@ -928,7 +858,6 @@ ErrorCode graph_prim(const Graph *g, const int *subset, int subsetCount, MstResu
             }
         }
     }
-
     free(inTree);
     free(low);
     free(closest);
@@ -939,7 +868,6 @@ void graph_mst_print(const Graph *g, const MstResult *r, const char *title)
 {
     int i, edgeW = 10, nameW = 6, total = 0;
     char tmp[128];
-
     if (!g || !r) return;
     for (i = 0; i < g->V; i++) {
         int wd = cd_disp_width(graph_vertex_name(g, i));
@@ -954,14 +882,12 @@ void graph_mst_print(const Graph *g, const MstResult *r, const char *title)
             if (wd + 2 > edgeW) edgeW = wd + 2;
         }
     }
-
     printf("\n");
     cd_rule(66, '=');
     printf(" %s\n", title ? title : "最小生成树（Prim）");
     cd_rule(66, '=');
     printf(" 参与顶点 %d 个，无向边 %d 条，连通分量 %d 个\n\n",
            r->vertices, r->count, r->components);
-
     if (r->count == 0) {
         printf(" 没有边可加入（各顶点彼此不连通或只有一个顶点）。\n");
     } else {
@@ -994,7 +920,6 @@ void graph_mst_print(const Graph *g, const MstResult *r, const char *title)
             printf("\n");
         }
     }
-
     printf("\n 合计：边 %d 条，总权值 %ld m，参与顶点 %d 个，连通分量 %d 个\n",
            r->count, r->weight, r->vertices, r->components);
     printf("       → %s\n", (r->components == 1)
