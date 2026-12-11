@@ -70,8 +70,7 @@ static void banner(void)
     cd_rule(66, '=');
     printf("   校园快递驿站智能管理与派送优化系统  v%s (build %s)\n", CD_VERSION, CD_BUILD);
     cd_rule(66, '=');
-    printf("   数据结构课程设计    425109111013 张博源\n");
-    printf("   功能1 包裹入库 | 功能2 货架位 | 功能3 路径规划 | T4 误取撤销\n");
+    printf("   数据结构课程设计    425109111013 张博源\n" "   功能1 包裹入库 | 功能2 货架位 | 功能3 路径规划 | T4 误取撤销\n");
     cd_rule(66, '=');
     printf("\n");
 }
@@ -93,19 +92,7 @@ static void menu_show(const PkgSystem *sys, const Graph *road, int roadModified)
            sys->list.count, shelved, slots, freeSlots, sys->ops.count,
            road->V, road->E, roadModified ? "（已修改）" : "");
     cd_rule(66, '-');
-    printf("  【功能1 包裹入库管理】\n");
-    printf("   1. 载入默认数据（data/packages_init.txt）   2. 载入数据（指定路径）\n");
-    printf("   3. 按单号查询          4. 按单号修改        5. 按单号删除\n");
-    printf("   6. 手工录入包裹        7. 查看全部包裹\n");
-    printf("  【流水与统计】\n");
-    printf("   8. 入库流水   9. 操作流水   10. 数据规模摘要   11. 清空重置\n");
-    printf("  【功能2 货架位管理】\n");
-    printf("   12. 进入货架位管理（树 / 遍历 / 空位 / 上下架 / 统计）\n");
-    printf("  【功能3 派送路径规划】\n");
-    printf("   13. 进入派送路径规划（Dijkstra / Prim / 改边重算）\n");
-    printf("  【T4 取件与误取撤销】\n");
-    printf("   14. 取件办理（取件 / 撤销 / 撤销栈 / 一致性自检）\n");
-    printf("  【其他】  0. 退出\n");
+    printf("  【功能1 包裹入库管理】\n" "   1. 载入默认数据（data/packages_init.txt）   2. 载入数据（指定路径）\n" "   3. 按单号查询          4. 按单号修改        5. 按单号删除\n" "   6. 手工录入包裹        7. 查看全部包裹\n" "  【流水与统计】\n" "   8. 入库流水   9. 操作流水   10. 数据规模摘要   11. 清空重置\n" "  【功能2 货架位管理】\n" "   12. 进入货架位管理（树 / 遍历 / 空位 / 上下架 / 统计）\n" "  【功能3 派送路径规划】\n" "   13. 进入派送路径规划（Dijkstra / Prim / 改边重算）\n" "  【T4 取件与误取撤销】\n" "   14. 取件办理（取件 / 撤销 / 撤销栈 / 一致性自检）\n" "  【其他】  0. 退出\n");
     cd_rule(66, '-');
     printf(" 请选择 > ");
 }
@@ -124,8 +111,7 @@ static void do_load(PkgSystem *sys, const char *fileName, int askPath)
     if (!ask_data_path(prompt, fileName, askPath, path, sizeof(path))) return;
     if (cd_locate_file(path, real, sizeof(real)) != 0) {
         printf(" [警告] 文件不存在或无权限：%s\n", path);
-        printf("         提示：路径可用相对或绝对形式；若用了引号，程序已自动去掉。\n");
-        printf("         程序进入空数据模式，可继续手工录入或重新载入。\n");
+        printf("         提示：路径可用相对或绝对形式；若用了引号，程序已自动去掉。\n" "         程序进入空数据模式，可继续手工录入或重新载入。\n");
         return;
     }
     printf("\n 正在载入：%s\n", real);
@@ -242,6 +228,24 @@ static void do_delete(PkgSystem *sys)
     printf(" 当前剩余 %d 条记录。\n", sys->list.count);
 }
 
+/* 读取一个文本字段：提示、空值/超长校验、写入目标。返回 0 表示放弃录入。
+ * emptyHint=1 时空值打印"不能为空"，=0 时空值静默放弃（单号用）。 */
+static int read_text_field(char *buf, size_t bufCap, char *dst, size_t dstCap, size_t limit,
+                           const char *prompt, const char *label, const char *overFmt, int emptyHint)
+{
+    printf("%s", prompt);
+    if (!read_input(buf, bufCap) || buf[0] == '\0') {
+        if (emptyHint) printf(" [拒绝] %s不能为空。\n", label);
+        return 0;
+    }
+    if (strlen(buf) >= limit) {
+        printf(" [拒绝] "); printf(overFmt, limit - 1); printf("\n");
+        return 0;
+    }
+    snprintf(dst, dstCap, "%.*s", (int)dstCap - 1, buf);
+    return 1;
+}
+
 static void do_manual_entry(PkgSystem *sys)
 {
     Package pkg;
@@ -249,34 +253,15 @@ static void do_manual_entry(PkgSystem *sys)
     ErrorCode ec;
     memset(&pkg, 0, sizeof(pkg));
     printf("\n 手工录入包裹（直接回车放弃录入）\n");
-    printf(" 单号        > ");
-    if (!read_input(buf, sizeof(buf)) || buf[0] == '\0') return;
-    if (strlen(buf) >= PKG_ID_LEN) {
-        printf(" [拒绝] 单号过长（最多 %d 字节，一个汉字算 3 字节）。\n", PKG_ID_LEN - 1);
-        return;
-    }
-    snprintf(pkg.id, sizeof(pkg.id), "%.*s", (int)sizeof(pkg.id) - 1, buf);
-    printf(" 取件码      > ");
-    if (!read_input(buf, sizeof(buf)) || buf[0] == '\0') { printf(" [拒绝] 取件码不能为空。\n"); return; }
-    if (strlen(buf) >= PKG_CODE_LEN) {
-        printf(" [拒绝] 取件码过长（最多 %d 字节）。\n", PKG_CODE_LEN - 1);
-        return;
-    }
-    snprintf(pkg.pickCode, sizeof(pkg.pickCode), "%.*s", (int)sizeof(pkg.pickCode) - 1, buf);
-    printf(" 收件人      > ");
-    if (!read_input(buf, sizeof(buf)) || buf[0] == '\0') { printf(" [拒绝] 收件人不能为空。\n"); return; }
-    if (strlen(buf) >= PKG_NAME_LEN) {
-        printf(" [拒绝] 收件人过长（最多 %d 字节）。\n", PKG_NAME_LEN - 1);
-        return;
-    }
-    snprintf(pkg.receiver, sizeof(pkg.receiver), "%.*s", (int)sizeof(pkg.receiver) - 1, buf);
-    printf(" 宿舍楼      > ");
-    if (!read_input(buf, sizeof(buf)) || buf[0] == '\0') { printf(" [拒绝] 宿舍楼不能为空。\n"); return; }
-    if (strlen(buf) >= PKG_BLDG_LEN) {
-        printf(" [拒绝] 宿舍楼名过长（最多 %d 字节）。\n", PKG_BLDG_LEN - 1);
-        return;
-    }
-    snprintf(pkg.building, sizeof(pkg.building), "%.*s", (int)sizeof(pkg.building) - 1, buf);
+    /* 单号空值直接放弃、无提示；其余字段空值有提示——用 needEmpty 区分 */
+    if (!read_text_field(buf, sizeof(buf), pkg.id, sizeof(pkg.id), PKG_ID_LEN,
+                         " 单号        > ", "单号", "单号过长（最多 %d 字节，一个汉字算 3 字节）。", 0)) return;
+    if (!read_text_field(buf, sizeof(buf), pkg.pickCode, sizeof(pkg.pickCode), PKG_CODE_LEN,
+                         " 取件码      > ", "取件码", "取件码过长（最多 %d 字节）。", 1)) return;
+    if (!read_text_field(buf, sizeof(buf), pkg.receiver, sizeof(pkg.receiver), PKG_NAME_LEN,
+                         " 收件人      > ", "收件人", "收件人过长（最多 %d 字节）。", 1)) return;
+    if (!read_text_field(buf, sizeof(buf), pkg.building, sizeof(pkg.building), PKG_BLDG_LEN,
+                         " 宿舍楼      > ", "宿舍楼", "宿舍楼名过长（最多 %d 字节）。", 1)) return;
     printf(" 重量(kg)    > ");
     if (!read_input(buf, sizeof(buf))) return;
     if (!cd_parse_double(buf, &pkg.weight) || pkg.weight <= 0.0 || pkg.weight > PKG_WEIGHT_MAX) {
@@ -463,9 +448,7 @@ static void do_shelf_rebuild(PkgSystem *sys, ShelfTree *t)
         printf("         请先用主菜单 11「清空并重置数据」再重建。\n");
         return;
     }
-    printf(" 1. 从文件重载（默认 data/shelf_init.txt）\n");
-    printf(" 2. 按参数生成（现场没有货架文件时用）\n");
-    printf(" 0. 取消\n 请选择 > ");
+    printf(" 1. 从文件重载（默认 data/shelf_init.txt）\n" " 2. 按参数生成（现场没有货架文件时用）\n" " 0. 取消\n 请选择 > ");
     if (!read_input(line, sizeof(line)) || line[0] == '\0') return;
     if (!cd_parse_int(line, &choice)) { printf(" 无效输入。\n"); return; }
     if (choice == 0) { printf(" 已取消，原货架树保持不变。\n"); return; }
@@ -565,14 +548,7 @@ static void shelf_menu(PkgSystem *sys, ShelfTree *t)
                t->zoneCount, t->shelfCount, t->levelCount, t->slotCount,
                t->occupiedCount, t->freeCount);
         cd_rule(66, '-');
-        printf("   1. 货架树层级结构（缩进树）        2. 货架占用表（每架网格）\n");
-        printf("   3. 前序遍历 / 后序遍历             4. 层序遍历（含队列峰值）\n");
-        printf("   5. 按区遍历                        6. 按架遍历\n");
-        printf("   7. 空位查询（全部 / 按区 / 按架）   8. 指定货架位上架\n");
-        printf("   9. 按单号下架                     10. 货架统计（含峰值估算）\n");
-        printf("  11. 重建货架（按参数 / 从文件）\n");
-        printf("  12. 按取件码查货架位（取件码哈希映射）\n");
-        printf("   0. 返回主菜单\n");
+        printf("   1. 货架树层级结构（缩进树）        2. 货架占用表（每架网格）\n" "   3. 前序遍历 / 后序遍历             4. 层序遍历（含队列峰值）\n" "   5. 按区遍历                        6. 按架遍历\n" "   7. 空位查询（全部 / 按区 / 按架）   8. 指定货架位上架\n" "   9. 按单号下架                     10. 货架统计（含峰值估算）\n" "  11. 重建货架（按参数 / 从文件）\n" "  12. 按取件码查货架位（取件码哈希映射）\n" "   0. 返回主菜单\n");
         cd_rule(66, '-');
         {
             int rc = submenu_choice(line, sizeof(line), &choice);
@@ -580,19 +556,13 @@ static void shelf_menu(PkgSystem *sys, ShelfTree *t)
             if (rc == 2) continue;
         }
         switch (choice) {
-        case 1:
-            shelf_print_tree(t);
-            break;
-        case 2:
-            shelf_print_grid(t);
-            break;
+        case 1: shelf_print_tree(t); break;
+        case 2: shelf_print_grid(t); break;
         case 3:
             shelf_print_preorder(t);
             shelf_print_postorder(t);
             break;
-        case 4:
-            shelf_print_levelorder(t);
-            break;
+        case 4: shelf_print_levelorder(t); break;
         case 5: {
             char zone[SNODE_NAME_LEN];
             printf(" 请输入区名（如 A，直接回车=全部区）> ");
@@ -624,21 +594,11 @@ static void shelf_menu(PkgSystem *sys, ShelfTree *t)
             shelf_print_free(t, scope[0] ? scope : NULL);
             break;
         }
-        case 8:
-            do_shelf_attach(sys);
-            break;
-        case 9:
-            do_shelf_detach(sys);
-            break;
-        case 10:
-            shelf_print_stats(t);
-            break;
-        case 11:
-            do_shelf_rebuild(sys, t);
-            break;
-        case 12:
-            do_lookup_by_code(sys);
-            break;
+        case 8: do_shelf_attach(sys); break;
+        case 9: do_shelf_detach(sys); break;
+        case 10: shelf_print_stats(t); break;
+        case 11: do_shelf_rebuild(sys, t); break;
+        case 12: do_lookup_by_code(sys); break;
         case 0:
             running = 0;
             continue;
@@ -948,11 +908,7 @@ static void pick_menu(PkgSystem *sys)
                sys->picks.depth, sys->picks.peak, sys->picks.pushes, sys->picks.pops);
         printf("   包裹 %d 条 | 已取件 %d 条\n", sys->list.count, taken);
         cd_rule(66, '-');
-        printf("   1. 取件办理（按单号或取件码）\n");
-        printf("   2. 撤销最近一次取件（出栈还原货架位与状态）\n");
-        printf("   3. 查看撤销栈内容\n");
-        printf("   4. 一致性自检（包裹表 ↔ 货架树 ↔ 撤销栈）\n");
-        printf("   0. 返回主菜单\n");
+        printf("   1. 取件办理（按单号或取件码）\n" "   2. 撤销最近一次取件（出栈还原货架位与状态）\n" "   3. 查看撤销栈内容\n" "   4. 一致性自检（包裹表 ↔ 货架树 ↔ 撤销栈）\n" "   0. 返回主菜单\n");
         cd_rule(66, '-');
         {
             int rc = submenu_choice(line, sizeof(line), &choice);
@@ -962,9 +918,7 @@ static void pick_menu(PkgSystem *sys)
         switch (choice) {
         case 1: do_pick(sys); break;
         case 2: do_undo_pick(sys); break;
-        case 3:
-            pick_stack_print(&sys->picks, "撤销栈内容（栈顶 = 下一次撤销的对象）");
-            break;
+        case 3: pick_stack_print(&sys->picks, "撤销栈内容（栈顶 = 下一次撤销的对象）"); break;
         case 4: do_consistency_check(sys); break;
         case 0:
             running = 0;
@@ -998,8 +952,10 @@ typedef struct {
     Graph road;        /* 当前图（可被改边） */
     Graph base;        /* 载入时的原图，供「恢复原图」 */
     int   loaded;
-    int   modified;    /* 1 = 改过边，680 m 校核不再适用 */
+    int   modified;    /* 1 = 改过边，参考 MST 校核不再适用 */
     int   hasBase;     /* 1 = base 是有效副本（区分"从未载入"与"载入过空文件"） */
+    MstResult refMst;  /* 载入原图时的全图 MST，作为校核参考值（不再写死数字） */
+    int   hasRef;      /* 1 = refMst 有效 */
 } RoadCtx;
 
 /* 加急件楼栋：每次从包裹记录实时去重（不写死 6 个楼栋，PROJECT_BRIEF §5） */
@@ -1049,7 +1005,7 @@ static void road_headline(const RoadCtx *c)
     if (full > 0) density = 100.0 * (double)g->E / (double)full;
     printf(" 图：%d 顶点 / %d 条无向边，稠密度 %.1f%%%s\n",
            g->V, g->E, density,
-           c->modified ? "（已修改，680 m 参考值不适用）" : "");
+           c->modified ? "（已修改，参考 MST 校核不适用）" : "");
 }
 
 static void road_ctx_init(RoadCtx *c)
@@ -1059,12 +1015,15 @@ static void road_ctx_init(RoadCtx *c)
     c->loaded = 0;
     c->modified = 0;
     c->hasBase = 0;
+    mst_result_init(&c->refMst);
+    c->hasRef = 0;
 }
 
 static void road_ctx_free(RoadCtx *c)
 {
     graph_free(&c->road);
     graph_free(&c->base);
+    mst_result_free(&c->refMst);
 }
 
 /* 启动时自动载入教师道路数据（与包裹/货架一致：启动即可演示） */
@@ -1075,8 +1034,7 @@ static void road_boot(RoadCtx *c)
     ErrorCode ec;
     road_ctx_init(c);
     if (cd_locate_file("roads_init.txt", real, sizeof(real)) != 0) {
-        printf(" [警告] 道路数据 roads_init.txt 未找到，功能3 暂无可用的图；\n");
-        printf("         可用主菜单 13 → 3 指定路径载入，或手工录入数据文件后重载。\n");
+        printf(" [警告] 道路数据 roads_init.txt 未找到，功能3 暂无可用的图；\n" "         可用主菜单 13 → 3 指定路径载入，或手工录入数据文件后重载。\n");
         return;
     }
     load_stats_init(&st);
@@ -1090,6 +1048,10 @@ static void road_boot(RoadCtx *c)
         printf(" [警告] 原图副本保存失败，「恢复原图」将不可用。\n");
     } else {
         c->hasBase = 1;      /* 空图也算有效副本：恢复后应回到"空图"而不是报"没有副本" */
+    }
+    /* 用原图算一次全图 MST 作为校核参考值：换数据集后自动跟随，不再写死 680 m */
+    if (c->road.V > 0 && graph_prim(&c->base, NULL, 0, &c->refMst) == ERR_OK) {
+        c->hasRef = 1;
     }
     load_stats_report("道路图", &st);
     if (st.loaded == 0 && st.skipped == 0) {
@@ -1413,13 +1375,14 @@ static void do_road_mst_full(RoadCtx *c)
     graph_mst_print(&c->road, &m,
                     "全图最小生成树（Prim，lowcost/closest 数组）");
     if (c->modified) {
-        printf(" 校核：当前图已被修改，教师给的参考值（10 条边 / 680 m）不适用；\n");
-        printf("       可用菜单 10「恢复原图」回到原始道路数据后复核。\n");
-    } else if (m.count == 10 && m.weight == 680) {
-        printf(" 校核：与教师给的 Kruskal 参考值一致（10 条边 / 680 m）✓\n");
+        printf(" 校核：当前图已被修改，原图参考值不适用；\n" "       可用菜单 10「恢复原图」回到原始道路数据后复核。\n");
+    } else if (c->hasRef && m.count == c->refMst.count && m.weight == c->refMst.weight) {
+        printf(" 校核：与原图 Kruskal 参考值一致（%d 条边 / %ld m）✓\n", m.count, m.weight);
+    } else if (!c->hasRef) {
+        printf(" 校核：原图参考值不可用（空图或未成功载入），本次结果仅供参考。\n");
     } else {
-        printf(" 校核：与参考值（10 条边 / 680 m）不同 —— 若换了数据集属正常；\n");
-        printf("       若仍是 roads_init.txt，请检查数据是否被改动。\n");
+        printf(" 校核：与原图参考值（%d 条边 / %ld m）不同 —— 若换了数据集属正常；\n" "       请检查数据是否被改动。\n",
+               c->refMst.count, c->refMst.weight);
     }
     mst_result_free(&m);
 }
@@ -1434,8 +1397,7 @@ static void do_road_mst_urgent(RoadCtx *c, PkgSystem *sys)
     if (g->V == 0) { printf(" [提示] 图中还没有顶点，请先用菜单 3 载入道路数据。\n"); return; }
     n = collect_urgent_buildings(sys, names, URGENT_BLDG_MAX);
     if (n == 0) {
-        printf(" [提示] 当前没有加急件（或包裹清单未载入），无法生成派送楼栋集合。\n");
-        printf("         任务书要求「派送楼栋集合取自加急件宿舍楼去重」，请先载入包裹数据。\n");
+        printf(" [提示] 当前没有加急件（或包裹清单未载入），无法生成派送楼栋集合。\n" "         任务书要求「派送楼栋集合取自加急件宿舍楼去重」，请先载入包裹数据。\n");
         return;
     }
     printf("\n 加急件楼栋（实时去重，共 %d 个）：", n);
@@ -1484,8 +1446,7 @@ static void do_road_mst_urgent(RoadCtx *c, PkgSystem *sys)
         }
         mst_result_free(&m);
     }
-    printf(" 说明：任务书未规定 MST 是否包含驿站，故两种都输出；\n");
-    printf("       报告主结果用方案A（纯楼栋诱导子图），方案B 说明「从驿站出发覆盖」的连通代价。\n");
+    printf(" 说明：任务书未规定 MST 是否包含驿站，故两种都输出；\n" "       报告主结果用方案A（纯楼栋诱导子图），方案B 说明「从驿站出发覆盖」的连通代价。\n");
 }
 
 static void do_road_restore(RoadCtx *c)
@@ -1503,7 +1464,7 @@ static void do_road_restore(RoadCtx *c)
         printf(" [已恢复] 图已回到载入时的原状：0 顶点 / 0 条边（原图就是空图）。\n");
         return;
     }
-    printf(" [已恢复] 图已回到载入时的原状：%d 顶点 / %d 条边，全图 MST 参考值 680 m 重新适用。\n",
+    printf(" [已恢复] 图已回到载入时的原状：%d 顶点 / %d 条边，原图 MST 参考值重新适用。\n",
            c->road.V, c->road.E);
 }
 
@@ -1529,8 +1490,7 @@ static void do_road_edit(RoadCtx *c, PkgSystem *sys)
     v = graph_vertex_lookup(&c->road, nb);
     if (u < 0 || v < 0) {
         printf(" [拒绝] 图中没有楼栋 %s。\n", u < 0 ? na : nb);
-        printf("         本入口不会自动新建顶点（避免拼错楼名产生孤立顶点）；\n");
-        printf("         若确实要加入新楼栋，请把完整数据写进文件后用菜单 3 重新载入。\n");
+        printf("         本入口不会自动新建顶点（避免拼错楼名产生孤立顶点）；\n" "         若确实要加入新楼栋，请把完整数据写进文件后用菜单 3 重新载入。\n");
         return;
     }
     if (u == v) { printf(" [拒绝] %s\n", err_text(ERR_SELF_LOOP)); return; }
@@ -1543,7 +1503,7 @@ static void do_road_edit(RoadCtx *c, PkgSystem *sys)
     if (existed) printf("= %d m\n", graph_weight(&c->road, u, v));
     else printf("不存在（本次为新增）\n");
     /* 新距离与原值相同：图根本没变。若继续走"对比 + 询问保留"，
-     * 用户答 y 会把 modified 置 1，之后 680 m 校核被误标为"不适用"。
+     * 用户答 y 会把 modified 置 1，之后参考 MST 校核被误标为"不适用"。
      * 所以这里提前收口（DEBUG_LOG #38）。 */
     if (existed && graph_weight(&c->road, u, v) == w) {
         printf(" 新距离与原值相同（= %d m），本次未对图做任何修改，也不会进入对比。\n", w);
@@ -1581,7 +1541,7 @@ static void do_road_edit(RoadCtx *c, PkgSystem *sys)
     if (read_input(confirm, sizeof(confirm)) &&
         (confirm[0] == 'y' || confirm[0] == 'Y')) {
         c->modified = 1;
-        printf(" [已保留] 当前图已被修改：全图 MST 的 680 m 参考值不再适用（菜单 10 可恢复原图）。\n");
+        printf(" [已保留] 当前图已被修改：全图 MST 的原图参考值不再适用（菜单 10 可恢复原图）。\n");
     } else {
         graph_revert_edit(&c->road, &undo);
         if (undo.existed) {
@@ -1601,8 +1561,7 @@ static void do_road_manual_add(RoadCtx *c)
     int u, v, w, e0;
     ErrorCode ec;
     if (c->road.V == 0) { printf(" [提示] 图中还没有顶点，请先用菜单 3 载入道路数据。\n"); return; }
-    printf(" 提示：本入口只新增边、不修改已有边；两端楼栋必须已在图中（不自动建点）。\n");
-    printf(" 楼栋A > ");
+    printf(" 提示：本入口只新增边、不修改已有边；两端楼栋必须已在图中（不自动建点）。\n" " 楼栋A > ");
     if (!read_input(na, sizeof(na)) || na[0] == '\0') return;
     printf(" 楼栋B > ");
     if (!read_input(nb, sizeof(nb)) || nb[0] == '\0') return;
@@ -1640,7 +1599,7 @@ static void do_road_manual_add(RoadCtx *c)
            e0, c->road.E,
            100.0 * e0 / ((double)c->road.V * (c->road.V - 1) / 2.0),
            100.0 * c->road.E / ((double)c->road.V * (c->road.V - 1) / 2.0));
-    printf(" 提示：图已被修改，全图 MST 的 680 m 参考值不再适用（菜单 10 可恢复原图）。\n");
+    printf(" 提示：图已被修改，全图 MST 的原图参考值不再适用（菜单 10 可恢复原图）。\n");
 }
 
 static void road_menu(PkgSystem *sys, RoadCtx *c)
@@ -1658,22 +1617,12 @@ static void road_menu(PkgSystem *sys, RoadCtx *c)
             printf("   图：%d 顶点 / %d 条无向边，稠密度 %.1f%%   状态：%s\n",
                    c->road.V, c->road.E,
                    full > 0 ? 100.0 * c->road.E / (double)full : 0.0,
-                   c->modified ? "已修改（680 m 校核不适用）" : "原始图");
+                   c->modified ? "已修改（参考校核不适用）" : "原始图");
         } else {
             printf("   图：尚未载入（用菜单 3 载入道路数据）\n");
         }
         cd_rule(66, '-');
-        printf("   1. 图结构摘要（顶点表 / 稠密度 / 平均度 / 度数）\n");
-        printf("   2. 邻接矩阵（INF 显示为 '.'）\n");
-        printf("   3. 载入道路数据（默认 data/roads_init.txt）\n");
-        printf("   4. 单源最短路（Dijkstra：每轮选择 + 路径回溯）\n");
-        printf("   5. 两驿站对比（并排距离表）\n");
-        printf("   6. 派送楼栋 MST（加急件楼栋；方案A 不含驿站 / 方案B 含驿站）\n");
-        printf("   7. 全图 MST（校核 10 条边 / 680 m）\n");
-        printf("   8. 修改 / 新增一条边（重算 + 变更前后对比）\n");
-        printf("   9. 手工新增一条边（严格校验，不覆盖已有边）\n");
-        printf("  10. 恢复原图（撤销全部改边）\n");
-        printf("   0. 返回主菜单\n");
+        printf("   1. 图结构摘要（顶点表 / 稠密度 / 平均度 / 度数）\n" "   2. 邻接矩阵（INF 显示为 '.'）\n" "   3. 载入道路数据（默认 data/roads_init.txt）\n" "   4. 单源最短路（Dijkstra：每轮选择 + 路径回溯）\n" "   5. 两驿站对比（并排距离表）\n" "   6. 派送楼栋 MST（加急件楼栋；方案A 不含驿站 / 方案B 含驿站）\n" "   7. 全图 MST（校核载入原图的参考值）\n" "   8. 修改 / 新增一条边（重算 + 变更前后对比）\n" "   9. 手工新增一条边（严格校验，不覆盖已有边）\n" "  10. 恢复原图（撤销全部改边）\n" "   0. 返回主菜单\n");
         cd_rule(66, '-');
         {
             int rc = submenu_choice(line, sizeof(line), &choice);
@@ -1685,33 +1634,15 @@ static void road_menu(PkgSystem *sys, RoadCtx *c)
             graph_print_summary(&c->road);
             graph_print_vertex_table(&c->road);
             break;
-        case 2:
-            graph_print_matrix(&c->road, 30);
-            break;
-        case 3:
-            do_road_load(c);
-            break;
-        case 4:
-            do_road_dijkstra(c);
-            break;
-        case 5:
-            do_road_compare_zhan(c);
-            break;
-        case 6:
-            do_road_mst_urgent(c, sys);
-            break;
-        case 7:
-            do_road_mst_full(c);
-            break;
-        case 8:
-            do_road_edit(c, sys);
-            break;
-        case 9:
-            do_road_manual_add(c);
-            break;
-        case 10:
-            do_road_restore(c);
-            break;
+        case 2: graph_print_matrix(&c->road, 30); break;
+        case 3: do_road_load(c); break;
+        case 4: do_road_dijkstra(c); break;
+        case 5: do_road_compare_zhan(c); break;
+        case 6: do_road_mst_urgent(c, sys); break;
+        case 7: do_road_mst_full(c); break;
+        case 8: do_road_edit(c, sys); break;
+        case 9: do_road_manual_add(c); break;
+        case 10: do_road_restore(c); break;
         case 0:
             running = 0;
             continue;
@@ -1876,8 +1807,7 @@ static void demo_edit(RoadCtx *c, PkgSystem *sys, const char *na, const char *nb
 static void run_demo(PkgSystem *sys, ShelfTree *shelf, RoadCtx *roads)
 {
     const int total = 8;
-    printf("\n 演示模式：按固定剧本依次展示 功能1 → 功能2 → 功能3 → T4，全程无需输入。\n");
-    printf(" 演示中的取件会立即撤销、改边会立即回滚，结束后数据与启动时一致。\n");
+    printf("\n 演示模式：按固定剧本依次展示 功能1 → 功能2 → 功能3 → T4，全程无需输入。\n" " 演示中的取件会立即撤销、改边会立即回滚，结束后数据与启动时一致。\n");
     demo_section(1, total, "功能1：当日包裹与入库流水");
     pkg_print_summary(sys);
     op_queue_print(&sys->ops, "入库流水（按到达顺序）", 1);
@@ -1912,18 +1842,18 @@ static void run_demo(PkgSystem *sys, ShelfTree *shelf, RoadCtx *roads)
             dijkstra_result_free(&r);
         }
     }
-    demo_section(6, total, "功能3：Prim 最小生成树（派送楼栋 / 全图 680 m 校核）");
+    demo_section(6, total, "功能3：Prim 最小生成树（派送楼栋 / 全图 MST 校核）");
     if (roads->road.V == 0) {
         printf(" [跳过] 道路图未载入。\n");
     } else {
         do_road_mst_urgent(roads, sys);
         do_road_mst_full(roads);
     }
-    demo_section(7, total, "功能3：改边重算并对比，随后回滚（学1楼 - 学2楼 50 → 45 m）");
+    demo_section(7, total, "功能3：改边重算并对比，随后回滚（教一楼 - 教二楼 56 → 50 m）");
     if (roads->road.V == 0) {
         printf(" [跳过] 道路图未载入。\n");
     } else {
-        demo_edit(roads, sys, "学1楼", "学2楼", 45);
+        demo_edit(roads, sys, "教一楼", "教二楼", 50);
     }
     demo_section(8, total, "T4：取件 → 撤销 → 一致性自检（撤销栈后进先出）");
     if (!demo_pick(sys, "YT20260001")) printf(" [跳过] 取件未执行。\n");
@@ -1931,8 +1861,7 @@ static void run_demo(PkgSystem *sys, ShelfTree *shelf, RoadCtx *roads)
     do_consistency_check(sys);
     printf("\n");
     cd_rule(66, '=');
-    printf(" 演示结束：取件已撤销、改边已回滚，数据与启动时一致。\n");
-    printf(" 如需手动操作，请不带参数重新启动：bin\\courier.exe\n");
+    printf(" 演示结束：取件已撤销、改边已回滚，数据与启动时一致。\n" " 如需手动操作，请不带参数重新启动：bin\\courier.exe\n");
     cd_rule(66, '=');
 }
 
@@ -1983,33 +1912,15 @@ int main(int argc, char *argv[])
         if (line[0] == '\0') continue;
         if (!cd_parse_int(line, &choice)) { printf(" 无效输入，请输入数字编号。\n"); cd_pause(); continue; }
         switch (choice) {
-        case 1:
-            do_load(&sys, "packages_init.txt", 0);
-            break;
-        case 2:
-            do_load(&sys, "packages_init.txt", 1);
-            break;
-        case 3:
-            do_query(&sys);
-            break;
-        case 4:
-            do_modify(&sys);
-            break;
-        case 5:
-            do_delete(&sys);
-            break;
-        case 6:
-            do_manual_entry(&sys);
-            break;
-        case 7:
-            pkg_print_all(&sys);
-            break;
-        case 8:
-            op_queue_print(&sys.ops, "入库流水", 1);
-            break;
-        case 9:
-            op_queue_print(&sys.ops, "操作流水", 0);
-            break;
+        case 1: do_load(&sys, "packages_init.txt", 0); break;
+        case 2: do_load(&sys, "packages_init.txt", 1); break;
+        case 3: do_query(&sys); break;
+        case 4: do_modify(&sys); break;
+        case 5: do_delete(&sys); break;
+        case 6: do_manual_entry(&sys); break;
+        case 7: pkg_print_all(&sys); break;
+        case 8: op_queue_print(&sys.ops, "入库流水", 1); break;
+        case 9: op_queue_print(&sys.ops, "操作流水", 0); break;
         case 10:
             pkg_print_summary(&sys);
             pkg_print_hash_perf(&sys);
@@ -2036,15 +1947,9 @@ int main(int argc, char *argv[])
             }
             break;
         }
-        case 12:
-            shelf_menu(&sys, &shelf);
-            break;
-        case 13:
-            road_menu(&sys, &roads);
-            break;
-        case 14:
-            pick_menu(&sys);
-            break;
+        case 12: shelf_menu(&sys, &shelf); break;
+        case 13: road_menu(&sys, &roads); break;
+        case 14: pick_menu(&sys); break;
         case 0:
             running = 0;
             continue;
